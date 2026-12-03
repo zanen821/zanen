@@ -23,7 +23,8 @@ export type Content = {
 const socials = [
   { label: "GitHub", href: "https://github.com/zanen821", icon: "simple-icons:github" },
   { label: "Instagram", href: "https://instagram.com/zan_en821", icon: "simple-icons:instagram" },
-  { label: "Gmail", href: "mailto:easoneason821@gmail.com", icon: "simple-icons:gmail" }
+  { label: "Gmail", href: "mailto:easoneason821@gmail.com", icon: "simple-icons:gmail" },
+  { label: "Chess.com", href: "https://www.chess.com/member/zanen888", icon: "simple-icons:chessdotcom" },
 ];
 
 export const contentByLocale: Record<Locale, Content> = {
