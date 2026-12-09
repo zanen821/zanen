@@ -2,6 +2,7 @@
 import { Icon } from "astro-icon/components";
 import { contentByLocale, type Locale } from "../i18n/content";
 import Base from "../layouts/Base.astro";
+import PixelAvatar from "./PixelAvatar.astro";
 
 type Page = "home" | "projects" | "experience";
 const { locale, page } = Astro.props as { locale: Locale; page: Page };
@@ -40,9 +41,7 @@ const title = page === "home" ? c.name : `${c.nav[index]?.label ?? ""} · ${c.na
           </ul>
         </div>
         <div class="photo-col">
-          <img class="photo photo-light" src={c.photo.src} alt={c.photo.alt} width="665" height="665" />
-          <img class="photo photo-dark" src={c.photo.srcDark ?? c.photo.src} alt={c.photo.alt}
-            width="665" height="665" loading="lazy" />
+          <PixelAvatar alt={c.photo.alt} />
         </div>
       </div>
       <p class="intro">{c.intro}</p>

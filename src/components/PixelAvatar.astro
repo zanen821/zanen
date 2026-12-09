@@ -1,0 +1,48 @@
+---
+import light from "../data/avatar-light.json";
+import dark from "../data/avatar-dark.json";
+
+const { alt = "" } = Astro.props;
+const variants = [
+  { cls: "photo-light", data: light },
+  { cls: "photo-dark", data: dark },
+];
+---
+{variants.map(({ cls, data }) => (
+  <svg class={`photo pixel ${cls}`} viewBox={`0 0 ${data.size} ${data.size}`}
+    shape-rendering="crispEdges" role="img" aria-label={alt}>
+    {data.rects.map(([x, y, w, c]) => (
+      <rect x={x} y={y} width={w + 0.03} height="1.03" fill={data.palette[c]} />
+    ))}
+  </svg>
+))}
+<noscript><style is:inline>.pixel { opacity: 1 !important; }</style></noscript>
+
+<style is:global>
+  .pixel rect { transform-box: fill-box; transform-origin: center; }
+  @media (prefers-reduced-motion: no-preference) { .pixel { opacity: 0; } }
+</style>
+
+<script>
+  import { gsap } from "gsap";
+
+  const rnd = gsap.utils.random;
+  function play(svg: SVGSVGElement) {
+    gsap.set(svg, { opacity: 1 });
+    gsap.from(svg.querySelectorAll("rect"), {
+      x: () => rnd(-36, 36), y: () => rnd(-36, 36), rotation: () => rnd(-200, 200),
+      scale: 0, opacity: 0, duration: 1.1, ease: "power3.out",
+      stagger: { each: 0.0016, from: "random" }, clearProps: "all",
+    });
+  }
+  const visible = () =>
+    [...document.querySelectorAll<SVGSVGElement>(".pixel")].find((s) => getComputedStyle(s).display !== "none");
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const first = visible();
+  if (first && !still) {
+    play(first);
+    first.parentElement?.addEventListener("click", () => { const s = visible(); if (s) play(s); });
+  }
+  document.querySelectorAll<SVGSVGElement>(".pixel").forEach((s) => { if (s !== first) s.style.opacity = "1"; });
+</script>
