@@ -16,18 +16,44 @@ const variants = [
     ))}
   </svg>
 ))}
-<noscript><style is:inline>.pixel { opacity: 1 !important; }</style></noscript>
+
+<div class="intro-overlay" id="intro-overlay" aria-hidden="true">
+  <div class="intro-bg"></div>
+  <div class="intro-stage"></div>
+</div>
+<noscript><style is:inline>.intro-overlay { display: none; } .pixel { opacity: 1 !important; }</style></noscript>
 
 <style is:global>
   .pixel rect { transform-box: fill-box; transform-origin: center; }
-  @media (prefers-reduced-motion: no-preference) { .pixel { opacity: 0; } }
+  .intro-overlay { position: fixed; inset: 0; z-index: 100; perspective: 1100px; overflow: hidden;
+    cursor: pointer; animation: intro-fail 0s 9s forwards; }
+  .intro-bg { position: absolute; inset: 0; background: var(--bg); }
+  .intro-stage { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+  .intro-stage i { position: absolute; display: block; will-change: transform; }
+  @keyframes intro-fail { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+  @keyframes pixel-fail { to { opacity: 1; } }
+  @media (prefers-reduced-motion: no-preference) { .pixel { opacity: 0; animation: pixel-fail 0s 9s forwards; } }
+  @media (prefers-reduced-motion: reduce) { .intro-overlay { display: none; } }
 </style>
 
 <script>
   import { gsap } from "gsap";
+  import light from "../data/avatar-light.json";
+  import dark from "../data/avatar-dark.json";
+
+  type Data = { size: number; palette: string[]; rects: number[][] };
+  const ONCE_PER_SESSION = true; // false = play on every visit (handy while testing)
 
   const rnd = gsap.utils.random;
-  function play(svg: SVGSVGElement) {
+  const root = document.documentElement;
+  const svgs = [...document.querySelectorAll<SVGSVGElement>(".pixel")];
+  const overlay = document.getElementById("intro-overlay");
+  const visible = () => svgs.find((s) => getComputedStyle(s).display !== "none");
+  const showAvatar = () => svgs.forEach((s) => (s.style.opacity = "1"));
+  const reveal = () => gsap.utils.toArray<HTMLElement>(".bar, .identity, .intro, .info, footer");
+
+  // Click the finished avatar to scatter and reassemble it again.
+  function replay(svg: SVGSVGElement) {
     gsap.set(svg, { opacity: 1 });
     gsap.from(svg.querySelectorAll("rect"), {
       x: () => rnd(-36, 36), y: () => rnd(-36, 36), rotation: () => rnd(-200, 200),
@@ -35,14 +61,73 @@ const variants = [
       stagger: { each: 0.0016, from: "random" }, clearProps: "all",
     });
   }
-  const visible = () =>
-    [...document.querySelectorAll<SVGSVGElement>(".pixel")].find((s) => getComputedStyle(s).display !== "none");
+  document.querySelector(".photo-col")?.addEventListener("click", () => {
+    const s = visible();
+    if (s && !overlay?.isConnected) replay(s);
+  });
 
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const first = visible();
-  if (first && !still) {
-    play(first);
-    first.parentElement?.addEventListener("click", () => { const s = visible(); if (s) play(s); });
+  function runIntro(box: HTMLElement) {
+    const items = reveal();
+    const cleanUp = () => {
+      showAvatar(); box.remove(); root.style.overflow = "";
+      gsap.set(items, { clearProps: "all" });
+    };
+    try {
+      document.body.appendChild(box); // move out of the animated hero so it stays fixed
+      root.style.scrollbarGutter = "stable";
+      root.style.overflow = "hidden";
+      window.scrollTo(0, 0);
+      gsap.set(items, { opacity: 0, y: 14 });
+
+      const data: Data = root.dataset.theme === "dark" ? dark : light;
+      const N = data.size;
+      const stage = box.querySelector<HTMLElement>(".intro-stage")!;
+      const S = Math.round(Math.min(Math.max(Math.min(innerWidth, innerHeight) * 0.6, 220), 440));
+      Object.assign(stage.style, { width: `${S}px`, height: `${S}px`, marginLeft: `${-S / 2}px`, marginTop: `${-S / 2}px` });
+
+      const tiles = data.rects.map(([x, y, w, c]) => {
+        const el = document.createElement("i");
+        const col = data.palette[c];
+        el.style.cssText = `left:${(x / N) * 100}%;top:${(y / N) * 100}%;width:${(w / N) * 100}%;height:${100 / N}%;background:${col};box-shadow:0 0 0 .5px ${col}`;
+        stage.appendChild(el);
+        return { el, dir: x + w / 2 < N / 2 ? -1 : 1 };
+      });
+
+      const target = () => document.querySelector(".photo-col")!.getBoundingClientRect();
+      const tl = gsap.timeline({ onComplete: cleanUp });
+      tl.from(tiles.map((t) => t.el), {
+        x: (i: number) => tiles[i].dir * rnd(innerWidth * 0.5, innerWidth * 0.85),
+        y: () => rnd(-S * 0.5, S * 0.5),
+        z: () => rnd(-600, 250),
+        rotationX: () => rnd(-540, 540),
+        rotationY: () => rnd(-540, 540),
+        rotationZ: (i: number) => tiles[i].dir * rnd(360, 900),
+        duration: 1.5, ease: "power3.out", stagger: { amount: 0.9, from: "random" },
+      }, 0)
+        .to(stage, {
+          x: () => target().left + target().width / 2 - innerWidth / 2,
+          y: () => target().top + target().height / 2 - innerHeight / 2,
+          scale: () => target().width / S,
+          duration: 1, ease: "power3.inOut",
+        }, ">0.35")
+        .to(box.querySelector(".intro-bg"), { opacity: 0, duration: 0.8, ease: "power1.out" }, "<0.1")
+        .to(items, { opacity: 1, y: 0, duration: 0.7, ease: "power2.out", stagger: 0.08 }, "<0.3");
+
+      box.addEventListener("click", () => tl.progress(1, false)); // tap to skip
+    } catch {
+      cleanUp();
+    }
   }
-  document.querySelectorAll<SVGSVGElement>(".pixel").forEach((s) => { if (s !== first) s.style.opacity = "1"; });
+
+  let seen = false;
+  try { seen = ONCE_PER_SESSION && sessionStorage.getItem("introSeen") === "1"; } catch {}
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (!overlay || still || seen) {
+    overlay?.remove();
+    showAvatar();
+  } else {
+    try { sessionStorage.setItem("introSeen", "1"); } catch {}
+    runIntro(overlay);
+  }
 </script>
